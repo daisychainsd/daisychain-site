@@ -12,8 +12,8 @@ import { sanityFetch } from "@/sanity/client";
  *
  * Limitations: platforms that return 200 for removed content (YouTube shows
  * "Video unavailable" with a 200) can't be caught by status code; 403/429
- * responses (bot-blocking) are reported as "unverifiable", not broken, to
- * avoid false alarms.
+ * (bot-blocking) and 5xx (platform outage, after one retry) on DSP links are
+ * reported as "unverifiable", not broken, to avoid false alarms.
  */
 
 const SITE = "https://www.daisychainsd.com";
@@ -81,6 +81,8 @@ async function checkUrl(url: string, method: "GET" | "HEAD"): Promise<UrlResult>
         },
         signal: AbortSignal.timeout(15000),
       });
+      // 5xx is the far end hiccuping, not a dead link — retry it like a timeout.
+      if (res.status >= 500 && attempt === 0) continue;
       return { ok: res.ok, status: res.status };
     } catch {
       // fall through to retry
@@ -195,11 +197,13 @@ export async function runCatalogAudit(): Promise<{
       tasks.push(async () => {
         const r = await checkUrl(url, "GET");
         if (r.ok) return;
-        if (r.status === 403 || r.status === 429) {
+        // A dead DSP link is a 404/410. 403/429 is bot-blocking and 5xx is the
+        // platform's own outage — neither means the link is wrong.
+        if (r.status === 403 || r.status === 429 || (r.status !== null && r.status >= 500)) {
           push(
             "unverifiable",
             where,
-            `${label} link (${describe(r)} — likely bot-blocking, check by hand if it repeats)`
+            `${label} link (${describe(r)} — likely ${r.status >= 500 ? "a platform outage" : "bot-blocking"}, check by hand if it repeats)`
           );
         } else {
           push("broken", where, `${label} link (${describe(r)}) — ${url}`);

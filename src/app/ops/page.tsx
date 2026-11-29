@@ -376,7 +376,7 @@ export default async function OpsPage() {
         <div><h2 className="uppercase text-title m-0">Merch</h2><p className="text-text-secondary text-sm mt-2 mb-0">Orders, shipping exports, products and inventory.</p></div>
         <span className="text-blue-300">Manage merch →</span>
       </Link>
-      <div className="grid gap-6">
+      <div className="grid grid-cols-1 gap-6">
         {/* Health: collapsed behind a green bar when everything is fine; the bar
             turns red and the section auto-expands when anything is failing. */}
         <details className="container-organic group overflow-hidden" open={failingCount > 0}>
