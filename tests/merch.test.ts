@@ -6,7 +6,7 @@ import Stripe from "stripe";
 import { NextRequest } from "next/server";
 import { POST as stripeWebhookRoute } from "../src/app/api/webhooks/stripe/route";
 import { normalizeCart, priceCart } from "../src/lib/merch/checkout";
-import { pirateShipCsv, canExport } from "../src/lib/merch/csv";
+import { pirateShipCsv, canExport, shipWeightOz } from "../src/lib/merch/csv";
 import { currentPaymentBlock, reconcilePhysicalOrders, reconciliationFailed, type ReconciliationDependencies } from "../src/lib/merch/reconcile";
 import { runReconciliationCron } from "../src/lib/merch/reconcile-cron";
 import { orderPayload } from "../src/lib/merch/orders";
@@ -192,6 +192,15 @@ test("CSV contains one shipment row and preserves phone, postal code, Unicode an
   assert.ok(csv.includes('"+16195550123"')); assert.ok(csv.includes('"00123"')); assert.ok(csv.includes('"José ""Fixture"", Jr."'));
   assert.equal(csv.split("\r\n").filter(Boolean).length, 2);
   assert.ok(pirateShipCsv([{...o,customer_name:'=HYPERLINK("bad")'}]).includes("'=HYPERLINK"));
+});
+test("ship weight sums estimated item weights plus packaging, blank when an item is unknown", () => {
+  const item = (title: string, quantity = 1) => ({ title, quantity }) as OrderItem;
+  assert.equal(shipWeightOz([item("Brown DC Hoodie"), item("DC staple tee", 2)]), 34);
+  assert.equal(shipWeightOz([item("Dream Disc: Dream Disc CD (2 Disc) by Various Artists")]), 7);
+  assert.equal(shipWeightOz([item("and then I started floating vinyl")]), 16);
+  assert.equal(shipWeightOz([item("The Mini Daisy Chain")]), 3);
+  assert.equal(shipWeightOz([item("Cropped Daisy Chain Baby Tee")]), 8);
+  assert.equal(shipWeightOz([item("Black DC Tee"), item("Mystery Item")]), "");
 });
 test("actual Ops routes reject unauthenticated and cross-origin requests before DB access", async () => {
   process.env.OPS_PASSWORD = "fixture-password";
