@@ -6,8 +6,11 @@ import {
   useState,
   useEffect,
   useCallback,
+  useRef,
   type ReactNode,
 } from "react";
+import { usePathname } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 
 export interface CartItem {
   variantId: string;
@@ -65,6 +68,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  // undefined = still checking, null = signed out
+  const [userId, setUserId] = useState<string | null | undefined>(undefined);
+  const hadItems = useRef(false);
+  const pathname = usePathname();
 
   useEffect(() => {
     // The server cannot read localStorage; hydrate the persisted cart after mount.
@@ -76,6 +83,57 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (hydrated) saveCart(items);
   }, [items, hydrated]);
+
+  useEffect(() => {
+    const { data } = createClient()?.auth.onAuthStateChange(
+      (_event: string, session: { user?: { id: string } } | null) => setUserId(session?.user?.id ?? null),
+    ) ?? {};
+    return () => data?.subscription.unsubscribe();
+  }, []);
+
+  // Signed-in carts are mirrored to the server for cart reminders. An empty cart
+  // is only sent if it had items on this page, so opening the site on a second
+  // device doesn't wipe the cart saved from the first.
+  useEffect(() => {
+    if (!hydrated) return;
+    if (items.length > 0) hadItems.current = true;
+    if (!userId || !hadItems.current) return;
+    const timer = setTimeout(() => {
+      fetch("/api/cart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items }),
+        keepalive: true,
+      }).catch(() => {}); // best effort: the local cart is what checkout uses
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [items, hydrated, userId]);
+
+  // Reminder emails link to ?cart=open. Use this browser's cart if it has one,
+  // otherwise restore the saved cart, signing in first if needed.
+  useEffect(() => {
+    if (!hydrated || userId === undefined) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("cart") !== "open") return;
+    if (items.length === 0 && !userId) {
+      window.location.replace(`/login?redirect=${encodeURIComponent("/shop?cart=open")}`);
+      return;
+    }
+    url.searchParams.delete("cart");
+    window.history.replaceState(null, "", url);
+    if (items.length > 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setIsOpen(true);
+      return;
+    }
+    fetch("/api/cart")
+      .then((res) => (res.ok ? res.json() : { items: [] }))
+      .then((saved: { items: CartItem[] }) => {
+        setItems((current) => (current.length ? current : saved.items));
+        setIsOpen(true);
+      })
+      .catch(() => setIsOpen(true));
+  }, [items, hydrated, userId, pathname]);
 
   const addItem = useCallback(
     (item: Omit<CartItem, "quantity">, quantity = 1, openDrawer = true) => {

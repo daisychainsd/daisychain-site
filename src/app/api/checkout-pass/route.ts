@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { stripe } from "@/lib/stripe";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 const PASS_PRICE = 99; // dollars
 
@@ -80,6 +81,12 @@ export async function POST(req: NextRequest) {
     console.error("Stripe checkout-pass:", err);
     return NextResponse.json({ error: message }, { status: 502 });
   }
+
+  // Starts the pass-reminder clock. Never block checkout on it.
+  const { error: reminderError } = await createAdminClient().from("saved_carts").upsert({
+    user_id: user.id, kind: "pass", items: [], updated_at: new Date().toISOString(), reminded_4h_at: null, reminded_48h_at: null,
+  }, { onConflict: "user_id,kind" });
+  if (reminderError) console.error("Pass reminder not saved:", reminderError.message);
 
   return NextResponse.json({ url: session.url, credit: creditDollars, chargeAmount: chargeAmount / 100 });
 }
