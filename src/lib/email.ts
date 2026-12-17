@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { buildPassEmail } from "./passEmail";
 
 /**
  * Escape values that may originate from buyer-controlled Stripe fields
@@ -129,13 +130,11 @@ export async function sendOrderConfirmationEmail({
   const isPhysical = type === "physical";
   const isPass = type === "unlimited_pass";
 
-  const subject = isPass
-    ? "Your Unlimited Pass is active"
-    : isPhysical
-      ? "Order confirmed — we're packing your order"
-      : items.length === 1
-        ? `Purchase confirmed: ${items[0].title}`
-        : `Purchase confirmed — ${items.length} items`;
+  const subject = isPhysical
+    ? "Order confirmed — we're packing your order"
+    : items.length === 1
+      ? `Purchase confirmed: ${items[0].title}`
+      : `Purchase confirmed — ${items.length} items`;
 
   const coverHtml = coverArtUrl
     ? `<img src="${coverArtUrl}" alt="" width="160" height="160" style="display: block; margin: 0 auto 24px; border-radius: 24px 8px 24px 4px; object-fit: cover;" />`
@@ -150,16 +149,7 @@ export async function sendOrderConfirmationEmail({
 
   let bodyHtml: string;
 
-  if (isPass) {
-    bodyHtml = `
-      <p style="font-size: 14px; color: #a8a299; margin: 0 0 16px; line-height: 1.6;">
-        ${greeting} your Unlimited Pass is now active. You have access to every release in the Daisy Chain catalog — current and future — in any format.
-      </p>
-      <p style="font-size: 13px; color: #a8a299; margin: 0 0 24px; line-height: 1.6;">
-        <strong style="color: #e8e4df;">Total: ${total}</strong>
-      </p>
-    `;
-  } else if (isPhysical) {
+  if (isPhysical) {
     bodyHtml = `
       <p style="font-size: 14px; color: #a8a299; margin: 0 0 16px; line-height: 1.6;">
         ${greeting} your order has been confirmed and we're getting it ready to ship. You'll receive a shipping notification with tracking info once it's on its way.
@@ -187,13 +177,12 @@ export async function sendOrderConfirmationEmail({
   const { error } = await resend.emails.send({
     from: "Daisy Chain Recordings <noreply@daisychainsd.com>",
     to,
-    subject,
-    html: `
+    ...(isPass ? buildPassEmail({ customerName, totalCents }) : { subject, html: `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 480px; margin: 0 auto; padding: 40px 24px; color: #e8e4df; background: #0f0e0c;">
         <div style="background: #1a1816; border-radius: 16px; padding: 32px; border: 1px solid rgba(124,185,232,0.12);">
           ${coverHtml}
           <h1 style="font-size: 22px; font-weight: 800; margin: 0 0 16px; color: #e8e4df; text-align: center;">
-            ${isPass ? "Unlimited Pass Active" : isPhysical ? "Order Confirmed" : "Purchase Confirmed"}
+            ${isPhysical ? "Order Confirmed" : "Purchase Confirmed"}
           </h1>
           ${bodyHtml}
           <div style="text-align: center;">
@@ -208,7 +197,7 @@ export async function sendOrderConfirmationEmail({
           </div>
         </div>
       </div>
-    `,
+    ` }),
   });
 
   if (error) {
