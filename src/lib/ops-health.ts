@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { client as sanityClient } from "@/sanity/client";
 import { shopifyFetch } from "@/lib/shopify";
 import { usesMerchBackend } from "@/lib/merch/config";
+import { checkEmailHealth } from "@/lib/emailHealth";
 
 /**
  * Shared health checks for the /ops dashboard and the /api/cron/ops-health
@@ -118,7 +119,7 @@ export async function runHealthChecks(): Promise<OpsHealth> {
   let email: EmailApiStatus | null = null;
   let orders: OrderRow[] = [];
 
-  const checkNames = ["dc-email-api", "Stripe", "Supabase", "Sanity", "Physical orders", usesMerchBackend() ? "Merch" : "Shopify"];
+  const checkNames = ["dc-email-api", "Stripe", "Supabase", "Sanity", "Physical orders", usesMerchBackend() ? "Merch" : "Shopify", "Automatic emails"];
 
   const settled = await Promise.allSettled([
     timed("dc-email-api", async () => {
@@ -228,6 +229,8 @@ export async function runHealthChecks(): Promise<OpsHealth> {
       );
       return data.shop.name;
     }),
+
+    timed("Automatic emails", checkEmailHealth),
   ]);
 
   // timed() never rejects, but allSettled makes that guarantee structural.
