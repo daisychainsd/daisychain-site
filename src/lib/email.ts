@@ -229,6 +229,23 @@ export async function sendOrderConfirmationEmail({
   }
 }
 
+/** Weekly check only: goes to Resend's test inbox, which reports real delivery events. */
+export async function sendEmailCheck(email: { subject: string; html: string; text: string }): Promise<string> {
+  const resend = getResend();
+  if (!resend) throw new Error("RESEND_API_KEY not set");
+  const { data, error } = await resend.emails.send({
+    from: "Daisy Chain Recordings <noreply@daisychainsd.com>", to: "delivered@resend.dev", ...email,
+  });
+  if (error || !data) throw new Error(`Resend: ${error?.message ?? "no response"}`);
+  return data.id;
+}
+
+export async function getEmailStatus(id: string): Promise<string> {
+  const { data, error } = await getResend()!.emails.get(id);
+  if (error || !data) throw new Error(`Resend: ${error?.message ?? "no response"}`);
+  return data.last_event;
+}
+
 /** Marketing email with one-click unsubscribe. Throws if it could not be sent. */
 export async function sendMarketingEmail({
   to, subject, html, text, unsubscribeUrl, idempotencyKey,
