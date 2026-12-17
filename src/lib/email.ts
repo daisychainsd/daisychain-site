@@ -229,6 +229,22 @@ export async function sendOrderConfirmationEmail({
   }
 }
 
+/** Marketing email with one-click unsubscribe. Throws if it could not be sent. */
+export async function sendMarketingEmail({
+  to, subject, html, text, unsubscribeUrl, idempotencyKey,
+}: {
+  to: string; subject: string; html: string; text: string; unsubscribeUrl: string; idempotencyKey: string;
+}) {
+  const resend = getResend();
+  if (!resend) throw new Error("RESEND_API_KEY not set");
+  const { error } = await resend.emails.send({
+    from: "Daisy Chain Recordings <noreply@daisychainsd.com>",
+    to, subject, html, text,
+    headers: { "List-Unsubscribe": `<${unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+  }, { idempotencyKey });
+  if (error) throw new Error(`Resend: ${error.message}`);
+}
+
 /**
  * Alert the label owner when the ops-health cron finds failing systems.
  * One email per cron run, listing every failure. Best-effort — if Resend
